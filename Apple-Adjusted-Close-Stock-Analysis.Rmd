@@ -1,0 +1,654 @@
+---
+title: "AAPL Adjusted Close Stock Time Series Analysis"
+author: "Kris Hao"
+date: "2023-06-14"
+output:
+  html_document: default
+  pdf_document: default
+editor_options:
+  markdown:
+    wrap: 72
+---
+
+## Abstract
+For my AAPL Adjusted Close Stock Time Series Analysis I will fit SARIMA
+and GARCH models to predict AAPL Adjusted Close Stock Prices for one year, based 
+on the findings of AAPL stock prices from December 12, 2002 to December 12, 2022. 
+Our predictions deviated from our actual observed values and mostly just graphed
+as long-term accurate but average predictions of potential future values. 
+This is due to the fact that financial data is extremely volatile and quite 
+unpredictable. However, overall our predicted values still fell within our stated 
+confidence intervals and did a reasonably good job at estimating our data. I used
+residual statistics to test the efficiency of our GARCH model and how well it 
+fitted to our data in order to compare it to our SARIMA model, and saw that 
+
+
+
+```{r, echo=FALSE}
+knitr::include_graphics("apple-logo.gif")
+```
+\newpage
+
+## Introduction
+This project aims to look at one year ahead predicted values for Adjusted AAPL 
+Closing Price using previous data from December 12, of 2002 to December 12, of 
+2022. I will directly be using the getSymbols function to access RStudio stock 
+data for specifically the "AAPL" ticker. 
+
+First, I will fit a SARIMA (Seasonal AutoRegressive Integrated Moving Average)
+model to my time series data set by examining the ACF and PACF plots for our
+data to account for seasonality and stationarity. I will forecast my values for 
+one stock market year and run a series of residual and model tests to pick my 
+best sARIMA model. Then, I will fit a GARCH (Generalized Autoregressive 
+Conditional Heteroskedasticity) model to my data which accounts for volatility
+and is frequently used in financial and unconstant variance data. Comparing
+the metrics from residual tests and graphs for these two models will indicate
+which parameters were indicative of a better prediction fit. 
+
+I chose this topic and data set as I have always been interested in financial
+analytics and AAPL is a corporate giant within the New York Stock Exchange.
+Due to their size and influence I believed that it would be an interesting 
+project, especially as many students use Apple Inc.'s products on a daily basis 
+and predicting their adjusted closing stock price could be of interest for 
+investors and the public to get a overall feel of Apple Inc.'s company 
+performance. 
+
+\newpage
+
+## Data
+My data was directly accessed in R through the `quantmod` package that includes
+the getSymbols package that can access financial stock information from a 
+variety of sources. The package includes daily AAPL stock data that dates back
+to December 12, 1980 and is updated constantly. 
+
+Variables for the daily observations include 	`AAPL.Open` or the opening price 
+of Apple Inc.'s stock, `AAPL.High` or the highest price that the daily stock was 
+recorded as, `AAPL.Low` or the lowest price that the daily stock was recorded as, 
+`AAPL.Close` or the closing price of Apple Inc.'s stock, `AAPL.Volume`or the 
+total volume or number of shares traded, and `AAPL.Adjusted` or the adjusted 
+closing price that reflects a stock's value after dividends, splits, or 
+corporate actions.
+
+For my analysis I will be using the `AAPL.Adjusted` closing price daily data
+because it takes into account important variables that can adjust the price
+at which the stock market closed. The total dataset since its creation has
+10,716 entries which is very large. The New York Stock Exchange is open from 
+Monday to Friday at 9:30 am to 4:00 pm. Therefore, the missing dates in our AAPL 
+data frame are attributed to how the stock market is closed on weekends and 
+public holidays. However, we accept continuity in our data set since we set our 
+frequency to 252 days in a year instead of 365 when plotting our time series. By 
+not taking into account days where the stock market is closed, we have 252 days 
+of an open market per stock market year. 
+
+In addition, I only examine dates from December 12, 2002 to December 12, 2022
+which is 5,034 observations. The data set was collected from the NASDAQ Global 
+Select Market and is important because it is the world's biggest company by 
+market capitalization and has a heavily influence on the financial market. 
+
+
+\newpage
+
+## Methodology
+We will be using a SARIMA model for our first model, this model take into account
+AR or autoregressive, MA or moving average, and I or differencing components
+in its model to account for seasonality and stationarity in our data. We determine
+p,d,q,P,D,Q, and s components to our model by examining ACF and PACF logs and 
+applying differencing or log transformations to make our data stationary in order
+to conduct a thorough and reliable analysis. 
+
+We will also be using a GARCH model to predict our adjusted AAPL closing price,
+since it aims to capture volatility clustering frequently observed in financial
+time series data. Therefore, since stocks are quite unpredictable I believe
+that it would be a good model to use by considering heteroskedasticity in our
+data and variance of residuals, offering a comprehensive analysis that aims
+to generate accurate predictions from somewhat unstable data. 
+
+
+\newpage
+
+## Results
+Next, we utilize AIC and AICc ratings and sARIMA plots to determine our best
+model and forecast our data. We then utilize the GARCH model to forecast our 
+data and compare which model did a more accurate job in predictions.
+
+
+### Model 1: ARIMA (p, d, q) 
+#### Choosing our Best Model
+
+**Loading our Packages**
+```{r, echo=FALSE, include=FALSE, message=FALSE}
+set.seed(123)
+library(tidyverse)
+library(rugarch)
+library(quantmod)
+library(zoo)
+library(vars)
+library(astsa)
+library(dplyr)
+library(forecast)
+library(tseries)
+library(fGarch)
+```
+
+**Plotting and Retrieving our Data**
+
+```{r}
+#AAPL Stock as of 2002-12-12, 20 years of stock data
+tickers <- c("AAPL")
+getSymbols(tickers, from = "2002-12-12", to = "2022-12-12")
+getSymbols(tickers, from = "1200-12-12", to = "2024-12-12")
+
+
+AAPL <- data.frame(Date = index(AAPL), coredata(AAPL)); head(AAPL)
+AAPL$Date = as.Date(AAPL$Date)
+ggplot(data=AAPL, aes(x=Date, y=AAPL.Adjusted)) + theme_classic() +
+  geom_line(color="black") + ggtitle("AAPL Adjusted Closing Price From 2002-2022") + theme(plot.title = element_text(face = "bold", hjust=0.5, size = 14))  + labs(x="Date in Years", y="Adjusted AAPL Closing Price")
+```
+
+Looking at our time series plot we see that our data doesn't look very
+stationary with lots of noise and no constant mean or variance within
+our data. This indicates that our data needs transformations to make it more 
+stable around the mean with lower variance.
+
+<br>
+
+**PACF+ACF, dealing with missing values**
+
+```{r}
+AAPL_TS <- ts(AAPL$AAPL.Adjusted, start=c(2002, 2, 12), frequency = 252)
+plot.ts(AAPL_TS, type="l", main="AAPL Adjusted Closing Price 2002-2022", ylab="Adjusted AAPL Closing Price")
+par(mfrow=c(1,2))
+par(mar=c(5, 4, 5, 2) +0.1)
+acf(AAPL_TS, main="AAPL ACF")
+pacf(AAPL_TS, main="AAPL PACF", lag.max = 20) #no significant spike in lag
+```
+<br>
+As we expected, our time series plot looks unstationary when plotting the time 
+series. Our ACF and PACF plot both have values that lie outside of our 
+confidence intervals. The ACF plot has all values that are too large and stable 
+above the confidence interval, therefore the data clearly is not stationary and 
+there is significant autocorrelation between present values and each lag without
+constant mean and variance. The PACF plot eventually trails off, but since our 
+ACF plot doesn't exponentially decay we can't identify a model and further 
+transformations are needed.
+
+<br>
+
+**PACF+ACF 1st difference**
+
+```{r}
+AAPL_TS_dif <- diff(AAPL_TS)
+plot.ts(AAPL_TS_dif, type="l", main="AAPL Time Series Plot 1st Dif", ylab="First Difference Closing Price")
+
+par(mfrow=c(1,2))
+par(mar=c(5, 4, 5, 2) +0.1)
+acf(AAPL_TS_dif, main="AAPL ACF 1st Dif", lag.max = 50)
+pacf(AAPL_TS_dif, main="AAPL PACF 1st Dif", lag.max=50)
+```
+<br>
+
+Taking the first difference of our data, we see that our data looks more 
+stationary with the values closer to 0 and less variance, especially at the
+beginning of the graph.
+
+Our ACF seems to trail off to 0 but has a few spikes past the confidence
+interval, but our PACF has lots of values outside of the confidence
+interval without indication of significant lags. In addition, since our time 
+series data has large variation and noise from near 2020 and onwards, further 
+transformations can be fitted to make our model more stationary.
+
+<br>
+
+**PACF+ACF 2nd difference**
+
+```{r}
+AAPL_TS_dif_2 <- diff(AAPL_TS_dif)
+plot.ts(AAPL_TS_dif_2, type="l", main="AAPL Time Series Plot 2nd Dif", ylab="Second Difference Closing Price")
+
+par(mfrow=c(1,2))
+par(mar=c(5, 4, 5, 2) +0.1)
+acf(AAPL_TS_dif_2, main="AAPL ACF 2nd Dif", lag.max=50)
+pacf(AAPL_TS_dif_2, main="AAPL PACF 2nd Dif", lag.max = 50)
+```
+<br>
+
+Taking the second difference, our time series data looks just as stationary 
+as the first difference plot with more noise towards more recent years.
+
+We see that our ACF plot somewhat trails off to 0 with a few significant spikes
+before and our PACF plot eventually trails off with lots of significant values 
+that lay outside of the confidence interval. Overall, our data still demonstrates
+non-stationarity and autocorrelation between itself at different lags so 
+we try a log transformation and its impact on the data's stationarity.
+
+<br>
+
+
+**Log Diff Transformation**
+
+```{r}
+AAPL_TS_log <- diff(log(AAPL_TS)) #growth rate, log return
+plot.ts(AAPL_TS_log, type="l", main="AAPL Time Series Plot Log Difference", ylab="Log Differenced Closing Price") #stationary
+adf.test(AAPL_TS_log)
+pp.test(AAPL_TS_log)
+```
+Taking the log difference of our data seems to make it the most stationary, as
+from this transformation our values are more concentrated around the mean with 
+more constant variance. In addition, our Augmented Dickey-Fuller Test and 
+Phillips-Perron Tests have p values less than our level of significance of 5%
+so we can reject the null hypothesis that the data is unstationary and prove
+that our log differenced data is stationary. We will pick this log difference transformation for our analysis.
+
+```{r}
+par(mfrow=c(1,2))
+par(mar=c(5, 4, 5, 2) +0.1)
+acf(AAPL_TS_log, main="AAPL Log Difference ACF Log")
+pacf(AAPL_TS_log, main="AAPL Log Difference PACF Log", lag.max =20) #no significant spike in lag
+```
+Our ACF plot exponentially decreases to 0 which demonstrates how our data is 
+stationary and since there isn't significant ACF values, this indicates that our 
+q=0 and we are dealing with an AR model with d=1. The PACF plot indicates that 
+lags are significant at p=4, 6, 8, 12, and 16. 
+
+```{r}
+n <- length(AAPL_TS_log) - 252
+train <- AAPL_TS_log[1:n]
+length(train)
+test <- AAPL_TS_log[(n + 1):length(AAPL_TS_log)]
+length(test)
+```
+
+Since we want to forecast the next 252 values for a one year ahead forecast, 
+we now do a train test split by subtracting 252 from the total amount of 
+observations in our log transformed data set. 
+
+<br>
+
+We now implement a grid search on our training set to see which one of our model 
+combinations with p=4, 6, 8, 12, and 16, d=1, and q=0 has the lowest AICc values. 
+AIC is formally defined as $-2logL_k+2k$ with $L_k$ being the maximized 
+likelihood with $k$ number of parameters. Since k is how many parameters we have 
+and L measures the goodness of fit by balancing fit error against our k 
+parameters, then AIC efficiently estimates the discrepancy between our true model 
+and candidate model while taking into account parameter complexity and model fit, 
+so we want to minimize this. AICc is bias corrected AIC which takes into account 
+our sample size into the selection criteria. 
+
+
+<br>
+
+Before I implement my grid search, I would like to double check for model 
+seasonality as this would mean I would add P,D,Q, and s parameters to my chosen
+ARIMA model. I plot the ACF of my original data and look for cyclical patterns.
+
+```{r}
+acf(AAPL_TS, main="AAPL ACF", lag.max=100)
+```
+<br>
+
+As mentioned in the beginning of our analysis, the ACF of our original data has
+strong autocorrelation and non-stationarity without a seasonal pattern. Therefore,
+we continue with our grid search on our stationary data with an ARIMA model.
+
+<br>
+
+**Grid Search** 
+Now we can use a grid search to test all possible combinations of our candidate 
+models to find the optimal ARIMA parameters on the log differenced data. Since 
+we do not have seasonality in our stock data, we don't have P,D, Q or s for our 
+ARIMA testing model. Also, we won't add d=1 into our models since it is already 
+taken into account in our training data.
+
+```{r, eval=FALSE}
+grid_search = expand.grid(p=c(4, 6, 8, 12, 16), q=0)
+grid_search$AICc <- NA
+
+suppressWarnings({
+  for (i in 1:nrow(grid_search)) {
+    arima.obj <- NULL
+    try(arima.obj <- arima(train, order = c(grid_search$p[i], 0, grid_search$q[i]), method = "ML")) 
+    if (!is.null(arima.obj)) {
+    grid_search$AICc[i] <- AIC(arima.obj)
+  }
+} })
+```
+
+```{r, eval=FALSE}
+save(grid_search, file="grid_search.rda")
+```
+
+```{r}
+load("grid_search.rda")
+
+
+grid_search2 <- grid_search %>%
+  arrange(AICc); grid_search2
+```
+With q=0 and d=0 as we don't need additional differencing, we see that our top 3 models with the lowest AICc is ARIMA(16,0,0), ARIMA(12,0,0), and ARIMA(8,0,0) with AICc values of -23320.93, -23316.69, and -23315.42. Next, we examine the residuals and qqplot of these models to see if variance or normality can help us choose one of these models.
+
+```{r}
+m1 <-arima(x=train, order=c(16,0,0)); m1
+m2 <- arima(x=train, order=c(12,0,0)); m2
+m3 <- arima(x=train, order=c(8,0,0)); m3
+
+Models <- c("ARIMA(16,0,0)", "ARIMA(12,0,0)", "ARIMA(8,0,0)")
+AIC <- c(m1$aic, m2$aic, m3$aic)
+
+grid_model_comparsion <- data.frame(Models, AIC); grid_model_comparsion
+```
+
+All of our model coefficients are less than 1 which means they capture all of 
+the autocorrelation in our data. Ranking the AIC of our 3 models models, 
+our ARIMA(16, 0, 0) again had the lowest AIC of -23320.93 compared to the other 
+ARIMA models.
+
+```{r}
+m1_residuals <- m1$residuals
+plot(1:length(m1_residuals), m1_residuals, type="l", xlab="Time", ylab="Squared Residuals", main="ARIMA(16,1,0) Residual Plot")
+abline(h=0, col="blue", lty=2)
+m2_residuals <- m2$residuals
+plot(1:length(m2_residuals), m2_residuals, type="l", xlab="Time", ylab="Squared Residuals", main="ARIMA(12,1,0) Residual Plot")
+abline(h=0, col="blue", lty=2)
+m3_residuals <- m3$residuals
+plot(1:length(m3_residuals), m3_residuals, type="l", xlab="Time", ylab="Squared Residuals", main="ARIMA(8,1,0) Residual Plot")
+abline(h=0, col="blue", lty=2)
+```
+
+Looking at the residual plots they all follow white noise assumptions and are
+randomly scattered around our 0 line with no apparent pattern.
+
+```{r}
+m1_norm <- qqnorm(m1$residuals, main="ARIMA(16,1,0) Normality Plot")
+qqline(m1$residuals)
+m2_norm <- qqnorm(m2$residuals, main="ARIMA(12,1,0) Normality Plot")
+qqline(m2$residuals)
+m3_norm <- qqnorm(m3$residuals, main="ARIMA(8,1,0) Normality Plot")
+qqline(m3$residuals)
+```
+
+Our normality plots mostly follow the straight line which implies that our 
+transformed data and residuals are quite normal. 
+
+```{r}
+m1_box <- Box.test(m1$residuals, type = "Ljung-Box"); m1_box
+m2_box <- Box.test(m2$residuals, type = "Ljung-Box"); m2_box
+m3_box <- Box.test(m3$residuals, type = "Ljung-Box"); m3_box
+```
+
+We also run a Box-Ljung test for our models to check for model adequacy.
+The Ljung-Box Statistic is based on the Q-statistic with a null hypothesis of 
+model adequacy, so if our p values are low they are significant and we reject 
+the null hypothesis of model adequacy. Since all of our p values are greater than our
+level of significance of 5% we fail to reject the null hypothesis and conclude
+the models are adequate at capturing our data and the residuals are independent.
+
+Since all of our residuals for the 3 models are normal and independent, we pick
+our ARIMA(16,0,0) model since it has the lowest AIC value.
+
+<br>
+
+Now we try auto.arima and SARIMA on our data just to see what results
+they give us.
+
+```{r}
+arima_auto <- auto.arima(train); summary(arima_auto)
+m4 <- arima(x=train, order=c(2,0,2)); m4
+```
+
+Next, we run auto.arima on our training data and receive a chosen ARIMA
+model of ARIMA(2,0,2), we don't have to difference the model since we are running
+it on the trained data which already takes into account our log difference. Our 
+fitted ARIMA coefficients are less than 1 which means they capture all of the 
+autocorrelation in our data.
+
+```{r}
+m4_residuals <- m4$residuals
+plot(1:length(m4_residuals), m4_residuals, type="l", xlab="Time", ylab="Squared Residuals", main="ARIMA(2,0,2) Residual Plot")
+abline(h=0, col="blue", lty=2)
+```
+
+Looking at the residual plots they all follow white noise assumptions and are
+randomly scattered around our 0 line with no apparent pattern.
+
+```{r}
+m4_norm <- qqnorm(m4$residuals, main="ARIMA(2,0,2) Normality Plot")
+qqline(m4$residuals)
+```
+
+Our normality plot mostly follows the straight line which implies that our 
+transformed data and residuals are quite normal. 
+
+```{r}
+m4_box <- Box.test(m4$residuals, type = "Ljung-Box"); m4_box
+```
+
+For the ljung-test statistic our p values are greater than our chosen level of 
+significance of 5%, so we fail to reject the null hypothesis and conclude
+that the models are adequate at capturing our data and the residuals are independent.
+
+Our AIC=-23301.4 which is higher than our ARIMA(16,0,0) model's AIC=-23320.93. Since our ARIMA(16,0,0) model's AIC was
+lower we continue with our ARIMA(16,0,0) as our chosen model.
+
+<br>
+
+#### Forecasting the Data
+```{r}
+n <- length(train) + length(test)
+predict_arima <- sarima.for(train, n.ahead=252, p=16, d=0, q=0, S=252, plot.all = TRUE, xlab=("February 2002 to February 2022"))
+title("One Year SARIMA(16,0,0) Differenced Data Forecasting")
+lines((n-251):n, test, col=rgb(1, 0.75, 0.80, alpha=0.5)) #pink 
+lines((n-251):n, predict_arima$pred, col=rgb(0, 0, 1, alpha=0.5)) #blue forecasted
+points((n-251):n, predict_arima$pred, col=rgb(0, 0, 1, alpha=0.5))
+```
+<br>
+
+My forecasted predictions for my ARIMA(16,0,0) model on undifferenced data looks 
+like a flat line. All of our points fall within the confidence interval of 
+predicted points, however since I am plotting the log differenced data it is 
+understandable that my predicted points are flat against the mean of 0. Now, I 
+try to plot my model on the original time series data.
+
+```{r}
+n_2 <- length(AAPL_TS)
+predict_arima_2 <- sarima.for(AAPL_TS, n.ahead=252, p=16, d=1, q=0, S=252, plot.all = TRUE, xlab=("February 2002 to February 2022"))
+title("One Year SARIMA(16,1,0) Undifferenced Data Forecasting")
+```
+<br>
+
+Looking at our chosen ARIMA(16,1,0) model's prediction performance on our original
+dataset, we see that it has a pretty good prediction of an increasing flat line.
+Since stock data is very volatile and always changing with lots of noise it is 
+very hard to predict, so our ARIMA captures the general upward trend of our
+adjusted closing price data but not the short-term fluctuations from unpredictable
+factors. I will now try my GARCH model to predict the adjusted closing price to
+see if it is a better fit for our data.
+
+
+### Model 2: GARCH 
+
+#### Analyzing Heteroskedastic Behavior
+
+```{r}
+u = sarima(AAPL_TS_log, 16, 0, 0)
+acf(resid(u$fit)^2 , 40)
+```
+
+<br>
+
+Looking at our ACF plot, we see that our log difference time series data still 
+has days with spikes in high and low volatility, which is indicative of the ARCH 
+and GARCH models as stochastic methods for analyzing and forecasting this 
+volatility. Since they are typically applied to financial situations the ARCH 
+and GARCH would be helpful in dealing with our heteroskedastic model and provide 
+a volatility measure using garchFit that can inform our model decisions.
+
+The GARCH model has standard notation of (1,1), where the first 1
+represents autoregressive lags or ARCH terms and the second 1 represents
+how much moving average lags, to forecast one period and approximate our
+models and their volatility.
+
+```{r, echo=FALSE, message=FALSE}
+library(fGarch)
+mod1 <- summary(garchFit(~arma(16,0) + garch(1,1), diff(AAPL_TS_log)))
+mod2 <- summary(garchFit(~arma(16,0) + garch(1,2), diff(AAPL_TS_log)))
+mod3 <- summary(garchFit(~arma(16,0) + garch(2,1), diff(AAPL_TS_log)))
+mod4 <- summary(garchFit(~arma(16,0) + garch(2,2), diff(AAPL_TS_log)))
+
+Models_2 <- c("Garch(1,1)", "Garch(1,2)", "Garch(2,1)", "Garch(2,2)")
+AIC_2 <- c("-5.001364", "-5.001067", "-5.000794", "-5.000670")
+
+grid_model_comparison_2 <- data.frame(Models = Models_2, AIC = AIC_2)
+grid_model_comparison_3 <- grid_model_comparison_2 %>%
+  arrange(-desc(AIC)); grid_model_comparison_3
+```
+I try different combinations of GARCH models to try to increase the chance of 
+normally distributed residuals and a lower AIC, however not much changes within 
+our outputs. For our ARIMA(16,1,0) model we choose the fitted GARCH model by choosing the 
+model with the lowest AIC, which is derived from our output coefficients. We see
+that the GARCH(2,2) model has the lowest AIC so we use this model. For this 
+output, our estimated parameters correspond to
+$\mu=\hat\phi_0=4.620e-05$, $\hat\phi_1=-9.359e-01$,
+$\hat\phi_2=-8.918e-01$, $\hat\phi_3=-8.525e-01$,
+$\hat\phi_4=-7.517e-01$,  $\hat\phi_5=-6.775e-01$,
+$\hat\phi_6=-6.547e-01$, $\hat\phi_7=-5.827e-01$,
+$\hat\phi_8=-5.762e-01$, $\hat\phi_9=-5.047e-01$,
+$\hat\phi_{10}=-4.458e-01$, $\hat\phi_{11}=-3.95e-01$, and
+$\hat\phi_{12}=-3.308e-01$, $\hat\phi_{13}=-2.905e-01$, 
+$\hat\phi_{14}=-2.169e-01$, $\hat\phi_{15}=-1.636e-01$, 
+$\hat\phi_{16}=-7.695e-02$. All of our parameters have a p-value < 0.5
+which is less than our level of significance of 5% making them
+significant in our model.
+
+Our first Standardised Residuals Test was the Jarque-Bera Test, where a test
+statistic close to 0 means the sample data follows normality with low skewness
+and kurtosis. So since our chi-squared statistic is 1716.308 and very large we 
+reject the null hypothesis that the data is normally distributed. This isn't 
+ideal as we want our residuals to be normal however because our data is volatile
+and skewed it would be harder to achieve normality.
+
+Our Ljung-Box Test is used on the residuals and their squares. The null 
+hypothesis is that the autocorrelations are 0, since our p values are low 
+for Q(10), Q(15), and Q(20) tests it suggests that our residuals are 
+correlated and not independent. We want no correlation between our residuals
+but this might be hard to capture with our model due to volatility in the data.
+Our squared residuals for this test had high p values and therefore no evidence
+of autocorrelation in the residuals, which is good and means that this model
+did well in capturing our changing variance in the data. 
+
+Lastly, ARCH models measure changes in volatility and whether residuals have 
+heteroskedasticity. Our null hypothesis of no heteroskedasticity cannot
+be rejected at a 5% significance level since it is quite high at 0.9071017,
+suggesting my residuals don't have changing variance and the GARCH model is
+effectively documenting variance in our time series.
+
+
+If our log return is $r_t=\sigma_t\epsilon_t$, then we can use
+$$\sigma_t^2=\alpha_0+\alpha_1r_{t-1}^2$$ to solve for
+$$var(r_t)=E[r_t^2]=\frac{\alpha_0}{1-\alpha_1}$$ if $\alpha_1<1$. 
+
+So since $$\alpha_0 = \omega= 9.9760e-06, \alpha_1 = 8.9523e-02$$ then our
+$$var(r_t)=E[r_t^2]=\frac{9.9760e-06}{1-\ 8.9523e-02}=1.095e-05$$ for the
+ARIMA(16,0,0) model on the differenced training data. This calculated variance 
+taking into account past variances and changes over time is quite small meaning
+our long-term average volatility is low and good. This is because a higher 
+long-run volatility indicates more noise and changes which makes forecasting 
+future values more difficult as it has more noise and is less predictable.
+
+Our information criterion statistics show an AIC of -5.000670. This is much lower
+than our ARIMA model's AIC. 
+
+<br>
+
+#### Modeling Heteroskedastic Behavior
+```{r}
+auto.arima(train, stationary = FALSE)
+```
+We see that our chosen GARCH model is ARIMA(2,0,2) with an AIC=-23301.4 which is
+a bit higher than our ARIMA(16,0,0) model with an AIC=-23320.93. We then use p=2
+and q=2 for our arma component in the garchFit and the garch(2,2) model as we saw
+it had the lowest AIC above.
+
+
+```{r}
+garch <- ugarchspec(variance.model = list(garchOrder=c(2,2)), mean.model=list(armaOrder=c(0,1)))
+garch2 <- garch(train, order=c(0,1)); summary(garch2)
+checkresiduals(garch2)
+garchfit <- ugarchfit(garch, data = train); garchfit
+```
+Our ACF of squared residuals plot shows that it exponentially decays which
+indicates that the squared residuals aren't exhibiting autocorrelation. Our QQ 
+plot shows that the residuals follow our linear straight line and they are
+normally distributed.
+
+```{r, echo=FALSE, message=FALSE}
+predict <- predict(garch)
+checkresiduals(garch)
+```
+
+Our GARCH model prediction plot shows our red line which represents our
+predicted forecast as a straight line, which makes sense since our log differenced
+data is centered at mean 0. The blue and green line represent our confidence
+interval and our prediction falls within it, making it a good prediction.
+
+```{r}
+plot(train, type="l")
+lines((n-251):n, test, col="darkblue")
+lines((n-251):n, predict$meanForecast, col="pink")
+points((n-251):n, predict$meanForecast, col="pink")
+lines((n-251):n, predict$upperInterval, col="magenta")
+points((n-251):n, predict$lowerInterval, col="magenta")
+```
+
+Looking at our training data plot we see that our predictions or light pink
+line are straight around the mean of 0 yet again, and lie within our 
+confidence interval which is indicative of a good prediction. 
+
+In summary, for our chosen ARIMA(16,0,0) it had the lowest AIC value by far of
+AIC=-23320.93. The residuals are centered around the mean and show white noise, 
+our QQplot shows good normality as they are mostly laid near the linear normality 
+line, and the Box-Ljung test conclude that the models are adequate at capturing 
+our data and the residuals are independent. Our forecast on the original data 
+performed well by showing an increasing trend in its one year predictions. 
+
+
+Our chosen GARCH model for the training data had a bit higher of an AIC=-23301.4
+compared to our ARIMA(16,0,0) model with an AIC=-23320.93. Our squared 
+residuals exponentially decayed to 0 which indicates that the squared residuals 
+are independent and they are almost directly on our normal QQ plot line
+indicating normality. The variance of our data was 1.095e-05 which demonstrates
+low volatility and our ARCH indicates that our residuals don't have changing
+variance. Some weaker parameters is that our unsquared residuals are correlated
+and the Jarque-Bera Test demonstrates that our residuals are not normal. 
+
+
+\newpage
+
+## Conclusion
+In conclusion, our chosen ARIMA(16,0,0) model had the lowest AIC value, normal
+residuals, slightly efficient normality, and adequate capturing of our data. It
+also predicted accurate future values as long-term projections of the adjusted
+AAPL closing stock ratings. 
+
+However, our GARCH model also performed well with a low AIC, independent residuals,
+good normality, and low variance volatility. The predicted values for AAPL
+adjusted closing stock were accurate as again, long-term predictions. Both of 
+our models have positive and negative characteristics, as it is extremely hard
+to accurately predict financial stock data that has high volatility and
+instability. 
+
+For future study, I would convert our GARCH models' log differenced predicted 
+values back into the adjusted AAPL closing price to plot the original data
+with the predicted data and compare it with our ARIMA model's projected values. 
+
+
+
+**Works Cited**
+
+-   <https://www.investopedia.com/terms/a/adjusted_closing_price.asp>
+-   <Time Series Analysis and Its Applications 4th Edition by Richard
+    DeVeaux, Stephen E. Fienberg, and Ingram Olkin\>
+-   <GARCH 101: An Introduction to the Use of ARCH/GARCH models in
+    Applied Econometrics by Robert Engle
+-   <https://www.r-bloggers.com/2021/08/goodness-of-fit-test-jarque-bera-test-in-r/>
+-   <https://en.wikipedia.org/wiki/Apple_Inc.>
+
